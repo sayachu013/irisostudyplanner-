@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>塾専用・個別指導総合カルテシステム</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <style>
+        body { font-family: 'Helvetica Neue', Arial, sans-serif; }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .animate-spin-custom {
+            animation: spin 1s linear infinite;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen pb-12">
+
+    <div id="appInitLoader" class="fixed inset-0 bg-white z-[100] flex flex-col items-center justify-center transition-opacity duration-300">
+        <div class="w-12 h-12 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin-custom mb-4"></div>
+        <p class="text-sm font-bold text-gray-500 tracking-wider">塾のデータを安全に読み込み中...</p>
+    </div>
+
+    <header class="bg-indigo-600 text-white flex justify-between items-center px-4 py-4 shadow-md sticky top-0 z-50">
+        <span id="headerTitle" class="font-bold text-base">塾専用・個別指導総合カルテ</span>
+        <button id="adminBtn" onclick="toggleAdminModal()" class="bg-indigo-700 hover:bg-indigo-800 text-xs font-bold py-1.5 px-3 rounded-lg transition active:scale-95">
+            👥 塾の管理
+        </button>
+    </header>
+
+    <main class="max-w-md mx-auto px-4 mt-6">
+        
+        <div id="listViewArea" class="space-y-6">
+            
+            <div class="bg-amber-50 border-2 border-amber-300 rounded-xl p-4 shadow-xs">
+                <h3 class="text-xs font-bold text-amber-800 flex items-center gap-1 border-b border-amber-200 pb-2 mb-3">
+                    📌 塾全体のリマインダ・備忘録一覧（期限順）
+                </h3>
+                <div id="globalReminderList" class="space-y-2 max-h-40 overflow-y-auto pr-1">
+                    <div class="text-center text-gray-400 py-3 text-xs">リマインダ情報を同期中...</div>
+                </div>
+            </div>
+
+            <div class="bg-sky-50 border-2 border-sky-300 rounded-xl p-4 shadow-xs">
+                <h3 class="text-xs font-bold text-sky-800 flex items-center gap-1 border-b border-sky-200 pb-2 mb-3">
+                    🔁 塾全体の振替・補習予定一覧（日付順）
+                </h3>
+                <div id="globalScheduleList" class="space-y-2 max-h-40 overflow-y-auto pr-1">
+                    <div class="text-center text-gray-400 py-3 text-xs">振替・補習予定を同期中...</div>
+                </div>
+            </div>
+
+            <div>
+                <p class="text-sm font-bold text-gray-700 mb-3 px-1">学年・形態を選択してください：</p>
+                <div id="accordionContainer" class="space-y-2">
+                    <div class="text-center text-gray-400 py-8 text-xs bg-white rounded-xl border">メニューを生成中...</div>
+                </div>
+            </div>
+        </div>
+
+        <div id="roomViewArea" class="hidden space-y-5">
+            
+            <button onclick="backToListView()" class="flex items-center gap-1 text-sm font-bold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 px-4 py-2 rounded-xl transition active:scale-95 border border-indigo-100">
+                ⬅ 生徒一覧に戻る
+            </button>
+
+            <div class="bg-gradient-to-br from-indigo-600 to-indigo-700 text-white p-5 rounded-xl shadow-md">
+                <div class="flex items-baseline gap-2 mb-2">
+                    <h2 id="roomStudentName" class="text-2xl font-bold">--</h2>
+                    <span id="roomStudentGrade" class="text-xs bg-white/20 px-2 py-0.5 rounded">--</span>
+                </div>
+                <p id="roomStudentSubjects" class="text-xs text-indigo-100 mt-1">受講教科: --</p>
+            </div>
+
+            <div class="flex bg-gray-200 p-1 rounded-xl text-[11px] font-bold shadow-2xs gap-0.5">
+                <button id="tabReportModeBtn" onclick="switchRoomTab('report')" class="flex-1 py-2 text-center bg-white text-indigo-700 rounded-md shadow-2xs">📋 指導カルテ</button>
+                <button id="tabInterviewModeBtn" onclick="switchRoomTab('interview')" class="flex-1 py-2 text-center text-gray-600 rounded-md">💬 面談記録</button>
+                <button id="tabScheduleModeBtn" onclick="switchRoomTab('schedule')" class="flex-1 py-2 text-center text-gray-600 rounded-md">🔁 振替・補習</button>
+            </div>
+
+            <div class="bg-amber-50 border-2 border-amber-300 rounded-xl p-4 shadow-xs">
+                <div class="flex justify-between items-center border-b border-amber-200 pb-2 mb-2">
+                    <h3 class="text-xs font-bold text-amber-800 flex items-center gap-1">📌 この生徒の重要リマインダ・備忘録</h3>
+                    <button onclick="clearReminder()" id="clearReminderBtn" class="hidden text-[10px] bg-amber-200 hover:bg-amber-300 text-amber-800 font-bold px-2 py-0.5 rounded transition">
+                        ✕ 消去
+                    </button>
+                </div>
+                <div id="reminderContentDisplay" class="text-sm text-amber-900 font-medium whitespace-pre-wrap leading-relaxed py-1">
+                    登録なし
+                </div>
+                <form onsubmit="submitReminder(event)" class="mt-3 bg-white p-3 rounded-lg border border-amber-200 space-y-2">
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="block text-[9px] font-bold text-gray-500 mb-0.5">対応予定日・期限</label>
+                            <input type="date" id="reminderDateInput" required class="w-full text-xs p-1.5 border border-gray-300 rounded bg-gray-50">
+                        </div>
+                        <div>
+                            <label class="block text-[9px] font-bold text-gray-500 mb-0.5">内容（タスク）</label>
+                            <input type="text" id="newReminderInput" placeholder="例：テスト範囲回収" required class="w-full text-xs p-1.5 border border-gray-300 rounded">
+                        </div>
+                    </div>
+                    <button type="submit" class="w-full bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs py-1.5 rounded transition">備忘録を更新</button>
+                </form>
+            </div>
+
+            <div id="roomReportSection" class="space-y-5">
+                <div class="bg-white p-5 rounded-xl shadow-xs border border-gray-200">
+                    <h3 class="text-sm font-bold text-gray-800 mb-4 border-b pb-2">📋 新しい指導カルテを記入</h3>
+                    <form id="reportForm" onsubmit="submitReport(event)">
+                        <div class="grid grid-cols-2 gap-3 mb-4">
+                            <div>
+                                <label class="block text-xs font-bold text-gray-600 mb-1">① 指導日</label>
+                                <input type="date" id="reportDate" required class="w-full p-2.5 border rounded-lg text-sm bg-gray-50">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-gray-600 mb-1">② 教科</label>
+                                <select id="reportSubject" required class="w-full p-2.5 border rounded-lg text-sm bg-white"></select>
+                            </div>
+                        </div>
+                        <div class="mb-4">
+                            <label class="block text-xs font-bold text-gray-600 mb-1">③ 担当講師</label>
+                            <select id="reportTeacher" required class="w-full p-2.5 border rounded-lg text-sm bg-white"></select>
+                        </div>
+                        <div class="mb-4">
+                            <label class="block text-xs font-bold text-gray-600 mb-1">④ 進度（本日の単元・内容）</label>
+                            <input type="text" id="reportProgress" placeholder="例：正負の数の加法・減法 P.12-14" required class="w-full p-2.5 border rounded-lg text-sm">
+                        </div>
+                        <div class="mb-4">
+                            <label class="block text-xs font-bold text-gray-600 mb-1">⑤ 宿題</label>
+                            <input type="text" id="reportHomework" placeholder="例：ワーク P.15の問1〜問4まで" required class="w-full p-2.5 border rounded-lg text-sm">
+                        </div>
+                        <div class="mb-4">
+                            <label class="block text-xs font-bold text-gray-600 mb-1">⑥ 補足（授業中の様子・理解度など）</label>
+                            <textarea id="reportContent" rows="3" placeholder="集中度や次回への引き継ぎ事項など" required class="w-full p-2.5 border rounded-lg text-sm"></textarea>
+                        </div>
+                        <button type="submit" id="submitBtn" class="w-full bg-indigo-600 text-white font-bold py-3 rounded-lg hover:bg-indigo-700 transition text-sm">カルテを送信して保存</button>
+                    </form>
+                </div>
+                <div>
+                    <h3 class="text-sm font-bold text-gray-700 mb-3 px-1">📜 過去の指導履歴（この生徒のみ）</h3>
+                    <div id="timeline" class="space-y-4"></div>
+                </div>
+            </div>
+
+            <div id="roomInterviewSection" class="space-y-5 hidden">
+                <div class="bg-white p-5 rounded-xl shadow-xs border border-gray-200">
+                    <h3 class="text-sm font-bold text-gray-800 mb-4 border-b pb-2">💬 新しい保護者面談記録を記入</h3>
+                    <form id="interviewForm" onsubmit="submitInterview(event)">
+                        <div class="grid grid-cols-2 gap-3 mb-4">
+                            <div>
+                                <label class="block text-xs font-bold text-gray-600 mb-1">① 面談実施日</label>
+                                <input type="date" id="interviewDate" required class="w-full p-2.5 border rounded-lg text-sm bg-gray-50">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-gray-600 mb-1">② 対応者（講師・教室長）</label>
+                                <select id="interviewTeacher" required class="w-full p-2.5 border rounded-lg text-sm bg-white"></select>
+                            </div>
+                        </div>
+                        <div class="mb-4">
+                            <label class="block text-xs font-bold text-gray-600 mb-1">③ 面談内容（ご家庭の要望・志望校など）</label>
+                            <textarea id="interviewContent" rows="5" placeholder="志望校の確認、家庭での学習状況など" required class="w-full p-2.5 border rounded-lg text-sm"></textarea>
+                        </div>
+                        <button type="submit" id="interviewSubmitBtn" class="w-full bg-teal-600 text-white font-bold py-3 rounded-lg hover:bg-teal-700 transition text-sm">面談記録を保存</button>
+                    </form>
+                </div>
+                <div>
+                    <h3 class="text-sm font-bold text-gray-700 mb-3 px-1">💬 過去の面談履歴（この生徒のみ）</h3>
+                    <div id="interviewTimeline" class="space-y-4"></div>
+                </div>
+            </div>
+
+            <div id="roomScheduleSection" class="space-y-5 hidden">
+                <div class="bg-white p-5 rounded-xl shadow-xs border border-gray-200">
+                    <h3 class="text-sm font-bold text-gray-800 mb-4 border-b pb-2">🔁 新しい振替・補習予定を登録</h3>
+                    <form id="scheduleForm" onsubmit="submitSchedule(event)">
+                        <div class="grid grid-cols-2 gap-3 mb-4">
+                            <div>
+                                <label class="block text-xs font-bold text-gray-600 mb-1">① 実施予定日</label>
+                                <input type="date" id="scheduleDate" required class="w-full p-2.5 border rounded-lg text-sm bg-gray-50">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-gray-600 mb-1">② 対象教科</label>
+                                <select id="scheduleSubject" required class="w-full p-2.5 border rounded-lg text-sm bg-white"></select>
+                            </div>
+                        </div>
+                        <div class="mb-4">
+                            <label class="block text-xs font-bold text-gray-600 mb-1">③ 担当講師</label>
+                            <select id="scheduleTeacher" required class="w-full p-2.5 border rounded-lg text-sm bg-white"></select>
+                        </div>
+                        <div class="mb-4">
+                            <label class="block text-xs font-bold text-gray-600 mb-1">④ 振替理由・実施時間・メモなど</label>
+                            <textarea id="scheduleContent" rows="3" placeholder="例：6/2分の体調不良による振替。16:30〜18:00で実施予定。" required class="w-full p-2.5 border rounded-lg text-sm"></textarea>
+                        </div>
+                        <button type="submit" id="scheduleSubmitBtn" class="w-full bg-sky-600 text-white font-bold py-3 rounded-lg hover:bg-sky-700 transition text-sm">振替・補習予定を保存</button>
+                    </form>
+                </div>
+                <div>
+                    <h3 class="text-sm font-bold text-gray-700 mb-3 px-1">🔁 登録済みの振替・補習一覧（この生徒のみ）</h3>
+                    <div id="scheduleTimeline" class="space-y-4"></div>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <div id="adminModal" class="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-white rounded-xl shadow-xl w-full max-w-sm p-6 max-h-[90vh] flex flex-col">
+            <div class="flex justify-between items-center border-b pb-3 mb-4">
+                <h3 class="font-bold text-gray-800">塾のデータ管理</h3>
+                <button onclick="toggleAdminModal()" class="text-gray-400 hover:text-gray-600 text-lg">&times;</button>
+            </div>
+            
+            <div class="flex border-b mb-4 text-sm font-bold">
+                <button id="tabStudentBtn" onclick="switchAdminTab('student')" class="flex-1 py-2 text-center text-indigo-600 border-b-2 border-indigo-600">生徒の管理</button>
+                <button id="tabTeacherBtn" onclick="switchAdminTab('teacher')" class="flex-1 py-2 text-center text-gray-500 border-b-2 border-transparent">講師の管理</button>
+            </div>
+
+            <div id="adminStudentArea" class="flex flex-col flex-1 overflow-hidden">
+                <form onsubmit="addStudent(event)" class="mb-4 bg-gray-50 p-3 rounded-lg border border-gray-200 overflow-y-auto max-h-[35vh] shrink-0 text-xs">
+                    <div class="mb-2">
+                        <label class="block font-bold text-gray-600 mb-0.5">生徒氏名</label>
+                        <input type="text" id="newStudentName" placeholder="例：鈴木 太郎" required class="w-full p-1.5 border rounded bg-white">
+                    </div>
+                    <div class="mb-2">
+                        <label class="block font-bold text-gray-600 mb-0.5">学年・形態</label>
+                        <select id="newStudentGrade" required class="w-full p-1.5 border rounded bg-white">
+                            <option value="高校生">高校生</option><option value="中3集団">中3集団</option><option value="中3個別">中3個別</option>
+                            <option value="中2集団">中2集団</option><option value="中2個別">中2個別</option><option value="中1集団">中1集団</option>
+                            <option value="中1個別">中1個別</option><option value="小学生">小学生</option>
+                        </select>
+                    </div>
+                    <div class="mb-2">
+                        <label class="block font-bold text-gray-600 mb-1">受講教科</label>
+                        <div class="grid grid-cols-3 gap-1 bg-white p-1.5 rounded border">
+                            <label class="flex items-center gap-0.5"><input type="checkbox" name="newSubjects" value="数学/算数"> 数・算</label>
+                            <label class="flex items-center gap-0.5"><input type="checkbox" name="newSubjects" value="英語"> 英語</label>
+                            <label class="flex items-center gap-0.5"><input type="checkbox" name="newSubjects" value="国語"> 国語</label>
+                            <label class="flex items-center gap-0.5"><input type="checkbox" name="newSubjects" value="理科"> 理科</label>
+                            <label class="flex items-center gap-0.5"><input type="checkbox" name="newSubjects" value="社会"> 社会</label>
+                        </div>
+                    </div>
+                    <button type="submit" class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-1.5 rounded transition">生徒を登録</button>
+                </form>
+                <div id="adminStudentList" class="overflow-y-auto flex-1 space-y-2 border-t pt-2 text-xs"></div>
+            </div>
+
+            <div id="adminTeacherArea" class="flex flex-col flex-1 overflow-hidden hidden">
+                <form onsubmit="addTeacher(event)" class="mb-4 bg-gray-50 p-3 rounded-lg border border-gray-200 shrink-0 text-xs">
+                    <div class="mb-2">
+                        <label class="block font-bold text-gray-600 mb-0.5">講師氏名</label>
+                        <div class="flex gap-2">
+                            <input type="text" id="newTeacherName" placeholder="例：渡邊 先生" required class="flex-1 p-1.5 border rounded bg-white">
+                            <button type="submit" class="bg-green-600 hover:bg-green-700 text-white font-bold px-4 rounded transition">登録</button>
+                        </div>
+                    </div>
+                </form>
+                <div id="adminTeacherList" class="overflow-y-auto flex-1 space-y-2 border-t pt-2 text-xs"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const GAS_URL = "https://script.google.com/macros/s/AKfycbzdYQz14KO9uVPH8rLoCpSn_fy8iP_8CpWqofFq5EK2fpGf3OlFd1K_tDf2UXHww7vKdw/exec";
+
+        const GROUP_NAMES = ["高校生", "中3集団", "中3個別", "中2集団", "中2個別", "中1集団", "中1個別", "小学生"];
+        let accordionStates = {};
+        GROUP_NAMES.forEach(g => { accordionStates[g] = false; });
+
+        let globalStudents = []; 
+        let globalTeachers = [];
+        let globalReminders = []; 
+        let cacheReports = [];
+        let cacheInterviews = [];
+        let cacheSchedules = []; 
+        let currentActiveStudent = null; 
+        let currentReminderRowId = null; 
+
+        const todayStr = new Date().toISOString().substring(0, 10);
+        document.getElementById('reportDate').value = todayStr;
+        document.getElementById('interviewDate').value = todayStr;
+        document.getElementById('scheduleDate').value = todayStr;
+        document.getElementById('reminderDateInput').value = todayStr;
+        
+        // 初期ロード並列処理
+        Promise.all([
+            fetch(`${GAS_URL}?resource=students`).then(res => res.json()).then(data => { globalStudents = data; }),
+            fetch(`${GAS_URL}?resource=teachers`).then(res => res.json()).then(data => { globalTeachers = data; }).catch(() => { globalTeachers = []; }),
+            fetch(`${GAS_URL}?resource=reminders`).then(res => res.json()).then(data => { globalReminders = data; }),
+            fetch(`${GAS_URL}?resource=reports`).then(res => res.json()).then(data => { cacheReports = data; }),
+            fetch(`${GAS_URL}?resource=interviews`).then(res => res.json()).then(data => { cacheInterviews = data; }),
+            fetch(`${GAS_URL}?resource=schedules`).then(res => res.json()).then(data => { cacheSchedules = data; }).catch(() => { cacheSchedules = []; })
+        ]).then(() => {
+            renderAccordionStudentMenu();
+            renderAdminStudentList();
+            updateTeacherDropdowns();
+            renderAdminTeacherList();
+            displayGlobalReminders();
+            displayGlobalSchedules();
+
+            const loader = document.getElementById('appInitLoader');
+            loader.classList.add('opacity-0');
+            setTimeout(() => loader.remove(), 300);
+        }).catch(() => {
+            alert("同期に失敗しました。再読み込みしてください。");
+        });
+
+        function fetchStudents() {
+            fetch(`${GAS_URL}?resource=students`).then(res => res.json()).then(data => {
+                globalStudents = data; renderAccordionStudentMenu(); renderAdminStudentList();
+            });
+        }
+        function fetchTeachers() {
+            fetch(`${GAS_URL}?resource=teachers`).then(res => res.json()).then(data => {
+                globalTeachers = data; updateTeacherDropdowns(); renderAdminTeacherList();
+            }).catch(() => {});
+        }
+
+        // ★【最重要】T15:00...などのISOタイムスタンプ等から、純粋な「年月日のみ」を切り出す強力なクレンジング関数
+        function cleanDateOnly(dateStr) {
+            if (!dateStr) return '未定';
+            // 文字列化して最初の10文字（例：2026-06-08）だけを取り出す
+            let base = String(dateStr).substring(0, 10);
+            // 横ハイフン表記はスラッシュ表記へ統一して見やすく整形
+            return base.replace(/-/g, '/');
+        }
+
+        function displayGlobalReminders() {
+            const listContainer = document.getElementById('globalReminderList');
+            const activeReminders = globalReminders.filter(item => item.content && item.content.trim() !== "");
+            listContainer.innerHTML = '';
+            if (activeReminders.length === 0) {
+                listContainer.innerHTML = '<div class="text-center text-gray-400 py-3 text-xs">アクティブなリマインダはありません。</div>'; return;
+            }
+            activeReminders.sort((a, b) => new Date(a.date) - new Date(b.date));
+            activeReminders.forEach(item => {
+                const div = document.createElement('div');
+                div.className = "bg-white p-2.5 rounded-lg border border-amber-200 text-xs flex justify-between items-center shadow-2xs cursor-pointer hover:border-indigo-400 transition";
+                const formattedDate = cleanDateOnly(item.date); // ノイズ完全シャットアウト
+                div.innerHTML = `<div class="flex-1 min-w-0 pr-2"><span class="font-bold text-indigo-600 bg-indigo-50 px-1.5 py-0.5 rounded mr-1.5 shrink-0">${escapeHtml(item.student)}</span><span class="text-gray-700 font-medium whitespace-pre-wrap breakdown-all">${escapeHtml(item.content)}</span></div><div class="text-[10px] font-bold text-amber-700 bg-amber-100 px-2 py-0.5 rounded shrink-0">📅 ${escapeHtml(formattedDate)}</div>`;
+                div.onclick = () => enterStudentRoom(item.student);
+                listContainer.appendChild(div);
+            });
+        }
+
+        function displayGlobalSchedules() {
+            const listContainer = document.getElementById('globalScheduleList');
+            listContainer.innerHTML = '';
+            if (cacheSchedules.length === 0) {
+                listContainer.innerHTML = '<div class="text-center text-gray-400 py-3 text-xs">現在、登録されている振替・補習予定はありません。</div>'; return;
+            }
+            cacheSchedules.sort((a, b) => new Date(a.date) - new Date(b.date));
+            cacheSchedules.forEach(item => {
+                const div = document.createElement('div');
+                div.className = "bg-white p-2.5 rounded-lg border border-sky-200 text-xs flex justify-between items-center shadow-2xs cursor-pointer hover:border-indigo-400 transition";
+                const formattedDate = cleanDateOnly(item.date); // 画像にあったT15:00のノイズを完全に消滅させる処理
+                div.innerHTML = `
+                    <div class="flex-1 min-w-0 pr-2">
+                        <span class="font-bold text-sky-600 bg-sky-50 px-1.5 py-0.5 rounded mr-1.5 shrink-0">${escapeHtml(item.student)}</span>
+                        <span class="text-xs font-bold text-gray-500 bg-gray-100 px-1 py-0.5 rounded mr-1">${escapeHtml(item.subject)}</span>
+                        <span class="text-gray-700 font-medium whitespace-pre-wrap breakdown-all">${escapeHtml(item.content)}</span>
+                    </div>
+                    <div class="text-[10px] font-bold text-sky-700 bg-sky-100 px-2 py-0.5 rounded shrink-0">📅 ${escapeHtml(formattedDate)}</div>
+                `;
+                div.onclick = () => { enterStudentRoom(item.student); switchRoomTab('schedule'); };
+                listContainer.appendChild(div);
+            });
+        }
+
+        function renderAccordionStudentMenu() {
+            const container = document.getElementById('accordionContainer'); container.innerHTML = '';
+            GROUP_NAMES.forEach(groupName => {
+                const studentsInGroup = globalStudents.filter(st => st.grade === groupName);
+                const groupWrapper = document.createElement('div');
+                groupWrapper.className = "bg-white rounded-xl border border-gray-200 shadow-2xs overflow-hidden";
+                const header = document.createElement('button');
+                header.className = "w-full flex justify-between items-center px-4 py-3.5 bg-gray-50 hover:bg-gray-100 text-sm font-bold text-gray-700 transition-colors";
+                const isOpen = accordionStates[groupName];
+                header.innerHTML = `<div class="flex items-center gap-2"><span class="text-xs text-gray-400">${isOpen ? '▼' : '▶'}</span><span>${groupName}</span><span class="text-xs bg-gray-200 text-gray-600 px-2 py-0.5 rounded-full font-medium">${studentsInGroup.length}人</span></div>`;
+                header.onclick = () => { accordionStates[groupName] = !accordionStates[groupName]; renderAccordionStudentMenu(); };
+                groupWrapper.appendChild(header);
+
+                const body = document.createElement('div');
+                body.className = `p-3 space-y-2 border-t border-gray-100 ${isOpen ? '' : 'hidden'}`;
+                if (studentsInGroup.length === 0) {
+                    body.innerHTML = '<div class="text-center text-gray-400 py-3 text-xs">登録生徒はいません</div>';
+                } else {
+                    studentsInGroup.forEach(st => {
+                        const subs = Array.isArray(st.subjects) ? st.subjects.join(', ') : (st.subjects || 'なし');
+                        const card = document.createElement('div');
+                        card.className = "p-3 rounded-lg border border-gray-100 hover:border-indigo-300 bg-gray-50/50 cursor-pointer flex justify-between items-center transition group";
+                        card.onclick = () => enterStudentRoom(st.name);
+                        card.innerHTML = `<div><div class="font-bold text-gray-800 text-sm group-hover:text-indigo-600">${escapeHtml(st.name)}</div><div class="text-[11px] text-gray-400 mt-0.5">教科: ${escapeHtml(subs)}</div></div><span class="text-indigo-500 font-bold text-sm group-hover:translate-x-0.5 transition-transform">➔</span>`;
+                        body.appendChild(card);
+                    });
+                }
+                groupWrapper.appendChild(body); container.appendChild(groupWrapper);
+            });
+        }
+
+        function updateTeacherDropdowns() {
+            const rSelect = document.getElementById('reportTeacher'); const iSelect = document.getElementById('interviewTeacher'); const sSelect = document.getElementById('scheduleTeacher');
+            rSelect.innerHTML = '<option value="">-- 講師を選択してください --</option>'; iSelect.innerHTML = '<option value="">-- 対応者を選択してください --</option>'; sSelect.innerHTML = '<option value="">-- 担当講師を選択してください --</option>';
+            globalTeachers.forEach(t => {
+                const opt1 = document.createElement('option'); opt1.value = t.name; opt1.innerText = t.name; rSelect.appendChild(opt1);
+                const opt2 = document.createElement('option'); opt2.value = t.name; opt2.innerText = t.name; iSelect.appendChild(opt2);
+                const opt3 = document.createElement('option'); opt3.value = t.name; opt3.innerText = t.name; sSelect.appendChild(opt3);
+            });
+        }
+
+        function enterStudentRoom(studentName) {
+            currentActiveStudent = studentName;
+            const studentInfo = globalStudents.find(st => st.name === studentName);
+            if (!studentInfo) return;
+
+            document.getElementById('listViewArea').classList.add('hidden');
+            document.getElementById('adminBtn').classList.add('hidden'); 
+            document.getElementById('roomViewArea').classList.remove('hidden');
+            document.getElementById('headerTitle').innerText = `【${studentName}様】`;
+
+            document.getElementById('roomStudentName').innerText = studentInfo.name;
+            document.getElementById('roomStudentGrade').innerText = studentInfo.grade;
+            const subs = Array.isArray(studentInfo.subjects) ? studentInfo.subjects.join(', ') : (studentInfo.subjects || 'なし');
+            document.getElementById('roomStudentSubjects').innerText = `受講教科: ${subs}`;
+
+            const selectIds = ['reportSubject', 'scheduleSubject'];
+            selectIds.forEach(id => {
+                const select = document.getElementById(id); select.innerHTML = '';
+                let studentSubs = Array.isArray(studentInfo.subjects) ? studentInfo.subjects : (studentInfo.subjects ? studentInfo.subjects.split(",") : []);
+                if (studentSubs.length > 0) {
+                    studentSubs.forEach(sub => { const opt = document.createElement('option'); opt.value = sub; opt.innerText = sub; select.appendChild(opt); });
+                } else {
+                    ['数学/算数','英語','国語','理科','社会'].forEach(sub => { const opt = document.createElement('option'); opt.value = sub; opt.innerText = sub; select.appendChild(opt); });
+                }
+            });
+
+            switchRoomTab('report');
+            displayRoomReminder(studentName);
+            displayRoomTimeline(studentName);
+            displayRoomInterviewTimeline(studentName);
+            displayRoomScheduleTimeline(studentName);
+        }
+
+        function backToListView() {
+            currentActiveStudent = null;
+            document.getElementById('roomViewArea').classList.add('hidden');
+            document.getElementById('listViewArea').classList.remove('hidden');
+            document.getElementById('adminBtn').classList.remove('hidden');
+            document.getElementById('headerTitle').innerText = "塾専用・個別指導総合カルテ";
+            displayGlobalReminders(); displayGlobalSchedules();
+        }
+
+        function switchRoomTab(mode) {
+            const tabs = { report: 'tabReportModeBtn', interview: 'tabInterviewModeBtn', schedule: 'tabScheduleModeBtn' };
+            const sections = { report: 'roomReportSection', interview: 'roomInterviewSection', schedule: 'roomScheduleSection' };
+            const colors = { report: 'text-indigo-700', interview: 'text-teal-700', schedule: 'text-sky-700' };
+
+            Object.keys(tabs).forEach(k => {
+                const btn = document.getElementById(tabs[k]); const sec = document.getElementById(sections[k]);
+                if (k === mode) {
+                    btn.className = `flex-1 py-2 text-center bg-white ${colors[k]} rounded-md shadow-2xs`; sec.classList.remove('hidden');
+                } else {
+                    btn.className = "flex-1 py-2 text-center text-gray-600 rounded-md"; sec.classList.add('hidden');
+                }
+            });
+        }
+
+        // --- 備忘録処理システム ---
+        function displayRoomReminder(studentName) {
+            const display = document.getElementById('reminderContentDisplay'); const deleteBtn = document.getElementById('clearReminderBtn');
+            const record = globalReminders.filter(item => item.student === studentName).pop();
+            if (record && record.content.trim() !== "") {
+                const formattedDate = cleanDateOnly(record.date); // ノイズ完全シャットアウト
+                display.innerHTML = `⏰ 対応予定期限: <span class="underline font-bold">${escapeHtml(formattedDate)}</span><br><span class="text-sm font-bold text-amber-900 mt-1 block">⚠️ ${escapeHtml(record.content)}</span>`;
+                deleteBtn.classList.remove('hidden'); currentReminderRowId = record.id;
+            } else {
+                display.innerText = "登録なし"; deleteBtn.classList.add('hidden'); currentReminderRowId = null;
+            }
+        }
+
+        function submitReminder(e) {
+            e.preventDefault();
+            const input = document.getElementById('newReminderInput'); const dateInput = document.getElementById('reminderDateInput');
+            const content = input.value.trim(); const dateValue = dateInput.value;
+            if (!content || !currentActiveStudent || !dateValue) return;
+
+            if (currentReminderRowId) { globalReminders = globalReminders.filter(item => item.id !== currentReminderRowId); }
+            const localDummyId = (Date.now()).toString();
+            globalReminders.push({ id: localDummyId, student: currentActiveStudent, date: dateValue, content: content });
+            displayRoomReminder(currentActiveStudent); input.value = ''; dateInput.value = todayStr;
+
+            const clearPromise = currentReminderRowId ? fetch(GAS_URL, { method: "POST", body: JSON.stringify({ resource: "reminders", action: "delete", id: currentReminderRowId }) }) : Promise.resolve();
+            clearPromise.then(() => {
+                fetch(GAS_URL, { method: "POST", body: JSON.stringify({ resource: "reminders", student: currentActiveStudent, date: dateValue, content: content }) }).then(() => {
+                    fetch(`${GAS_URL}?resource=reminders`).then(res => res.json()).then(latest => { globalReminders = latest; displayRoomReminder(currentActiveStudent); });
+                });
+            });
+        }
+
+        function clearReminder() {
+            if (!currentReminderRowId || !currentActiveStudent) return;
+            globalReminders = globalReminders.filter(item => item.id !== currentReminderRowId); displayRoomReminder(currentActiveStudent);
+            fetch(GAS_URL, { method: "POST", body: JSON.stringify({ resource: "reminders", action: "delete", id: currentReminderRowId }) }).then(() => { fetch(`${GAS_URL}?resource=reminders`).then(res => res.json()).then(latest => { globalReminders = latest; }); });
+        }
+
+        // --- 指導カルテ履歴システム（即時反映） ---
+        function displayRoomTimeline(studentName) {
+            const timeline = document.getElementById('timeline'); const filteredData = cacheReports.filter(item => item.student === studentName); timeline.innerHTML = '';
+            if (filteredData.length === 0) { timeline.innerHTML = '<div class="text-center text-gray-400 py-6 text-xs">指導履歴はまだありません。</div>'; return; }
+            filteredData.sort((a, b) => parseInt(b.id) - parseInt(a.id)).forEach(item => {
+                const card = document.createElement('div'); card.className = "bg-white p-4 rounded-xl shadow-xs border border-gray-200 relative"; 
+                const cleanDate = cleanDateOnly(item.date); // ノイズ完全シャットアウト
+                card.innerHTML = `<button onclick="deleteReport('${item.id}', '${escapeHtml(item.student)}')" class="absolute top-3 right-3 text-red-400 hover:text-red-600 text-xs font-bold bg-red-50 hover:bg-red-100 px-2 py-0.5 rounded transition">🗑️ 削除</button><div class="flex items-center gap-2 mb-2.5"><span class="text-xs font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded">${escapeHtml(item.subject)}</span><span class="text-xs text-gray-400 font-medium">📅 ${escapeHtml(cleanDate)}</span></div><div class="text-xs space-y-1.5 text-gray-700"><div><strong class="text-gray-500">【担 当】</strong> ${escapeHtml(item.teacher || '未設定')}</div><div><strong class="text-gray-500">【進 度】</strong> ${escapeHtml(item.progress || '未入力')}</div><div><strong class="text-gray-500">【宿 題】</strong> ${escapeHtml(item.homework || '未入力')}</div><div class="pt-1 border-t border-dashed mt-1.5"><strong class="text-gray-500 block mb-0.5">【補 足】</strong><p class="text-sm text-gray-800 whitespace-pre-wrap leading-relaxed">${escapeHtml(item.content)}</p></div></div>`;
+                timeline.appendChild(card);
+            });
+        }
+
+        function submitReport(e) {
+            e.preventDefault(); if (!currentActiveStudent) return;
+            const date = document.getElementById('reportDate').value; const subject = document.getElementById('reportSubject').value; const teacher = document.getElementById('reportTeacher').value; const progress = document.getElementById('reportProgress').value; const homework = document.getElementById('reportHomework').value; const content = document.getElementById('reportContent').value;
+            const dummyId = (Date.now()).toString(); cacheReports.push({ id: dummyId, student: currentActiveStudent, date, subject, teacher, progress, homework, content });
+            displayRoomTimeline(currentActiveStudent); document.getElementById('reportProgress').value = ''; document.getElementById('reportHomework').value = ''; document.getElementById('reportContent').value = ''; alert("カルテを保存しました！");
+            fetch(GAS_URL, { method: "POST", body: JSON.stringify({ resource: "reports", date, student: currentActiveStudent, subject, teacher, progress, homework, content }) }).then(() => { fetch(`${GAS_URL}?resource=reports`).then(res => res.json()).then(latest => { cacheReports = latest; }); });
+        }
+
+        function deleteReport(reportId, studentName) {
+            if (!confirm("本当にこの指導記録を削除しますか？")) return;
+            cacheReports = cacheReports.filter(item => item.id !== reportId); displayRoomTimeline(studentName);
+            fetch(GAS_URL, { method: "POST", body: JSON.stringify({ resource: "reports", action: "delete", id: reportId }) }).then(() => { fetch(`${GAS_URL}?resource=reports`).then(res => res.json()).then(latest => { cacheReports = latest; }); });
+        }
+
+        // --- 面談記録システム（即時反映） ---
+        function displayRoomInterviewTimeline(studentName) {
+            const iTimeline = document.getElementById('interviewTimeline'); const filteredData = cacheInterviews.filter(item => item.student === studentName); iTimeline.innerHTML = '';
+            if (filteredData.length === 0) { iTimeline.innerHTML = '<div class="text-center text-gray-400 py-6 text-xs">過去の面談記録はありません。</div>'; return; }
+            filteredData.sort((a, b) => parseInt(b.id) - parseInt(a.id)).forEach(item => {
+                const card = document.createElement('div'); card.className = "bg-white p-4 rounded-xl shadow-xs border border-teal-200 relative bg-teal-50/10"; 
+                const cleanDate = cleanDateOnly(item.date); // ノイズ完全シャットアウト
+                card.innerHTML = `<button onclick="deleteInterview('${item.id}', '${escapeHtml(item.student)}')" class="absolute top-3 right-3 text-red-400 hover:text-red-600 text-xs font-bold bg-red-50 hover:bg-red-100 px-2 py-0.5 rounded transition">🗑️ 削除</button><div class="flex items-center gap-2 mb-2"><span class="text-[10px] font-bold text-white bg-teal-600 px-1.5 py-0.5 rounded">面談記録</span><span class="text-xs text-gray-400 font-medium">📅 ${escapeHtml(cleanDate)}</span></div><div class="text-xs text-gray-700 space-y-1.5"><div><strong class="text-gray-500">【対応者】</strong> ${escapeHtml(item.teacher || '未設定')}</div><div class="pt-1.5 border-t border-teal-100 mt-1.5"><p class="text-sm text-gray-800 whitespace-pre-wrap leading-relaxed">${escapeHtml(item.content)}</p></div></div>`;
+                iTimeline.appendChild(card);
+            });
+        }
+
+        function submitInterview(e) {
+            e.preventDefault(); if (!currentActiveStudent) return;
+            const date = document.getElementById('interviewDate').value; const teacher = document.getElementById('interviewTeacher').value; const content = document.getElementById('interviewContent').value;
+            const dummyId = (Date.now()).toString(); cacheInterviews.push({ id: dummyId, student: currentActiveStudent, date, teacher, content });
+            displayRoomInterviewTimeline(currentActiveStudent); document.getElementById('interviewContent').value = ''; alert("保護者面談記録を保存しました！");
+            fetch(GAS_URL, { method: "POST", body: JSON.stringify({ resource: "interviews", date, student: currentActiveStudent, teacher, content }) }).then(() => { fetch(`${GAS_URL}?resource=interviews`).then(res => res.json()).then(latest => { cacheInterviews = latest; }); });
+        }
+
+        function deleteInterview(interviewId, studentName) {
+            if (!confirm("本当にこの面談記録を削除しますか？")) return;
+            cacheInterviews = cacheInterviews.filter(item => item.id !== interviewId); displayRoomInterviewTimeline(studentName);
+            fetch(GAS_URL, { method: "POST", body: JSON.stringify({ resource: "interviews", action: "delete", id: interviewId }) }).then(() => { fetch(`${GAS_URL}?resource=interviews`).then(res => res.json()).then(latest => { cacheInterviews = latest; }); });
+        }
+
+        // --- 振替・補習システム（即時反映） ---
+        function displayRoomScheduleTimeline(studentName) {
+            const sTimeline = document.getElementById('scheduleTimeline'); const filteredData = cacheSchedules.filter(item => item.student === studentName); sTimeline.innerHTML = '';
+            if (filteredData.length === 0) { sTimeline.innerHTML = '<div class="text-center text-gray-400 py-6 text-xs">登録済みの予定はありません。</div>'; return; }
+            filteredData.sort((a, b) => new Date(a.date) - new Date(b.date)); 
+            filteredData.forEach(item => {
+                const card = document.createElement('div'); card.className = "bg-white p-4 rounded-xl shadow-xs border border-sky-200 relative bg-sky-50/10"; 
+                const cleanDate = cleanDateOnly(item.date); // ノイズ完全シャットアウト
+                card.innerHTML = `
+                    <button onclick="deleteSchedule('${item.id}', '${escapeHtml(item.student)}')" class="absolute top-3 right-3 text-red-400 hover:text-red-600 text-xs font-bold bg-red-50 hover:bg-red-100 px-2 py-0.5 rounded transition">🗑️ 削除</button>
+                    <div class="flex items-center gap-2 mb-2"><span class="text-[10px] font-bold text-white bg-sky-600 px-1.5 py-0.5 rounded">振替・補習予定</span><span class="text-xs text-gray-400 font-medium">📅 ${escapeHtml(cleanDate)}</span></div>
+                    <div class="text-xs text-gray-700 space-y-1.5">
+                        <div><strong class="text-gray-500">【教 科】</strong> ${escapeHtml(item.subject)}</div>
+                        <div><strong class="text-gray-500">【担 当】</strong> ${escapeHtml(item.teacher || '未設定')}</div>
+                        <div class="pt-1.5 border-t border-sky-100 mt-1.5"><p class="text-sm text-gray-800 whitespace-pre-wrap leading-relaxed">${escapeHtml(item.content)}</p></div>
+                    </div>`;
+                sTimeline.appendChild(card);
+            });
+        }
+
+        function submitSchedule(e) {
+            e.preventDefault(); if (!currentActiveStudent) return;
+            const date = document.getElementById('scheduleDate').value; const subject = document.getElementById('scheduleSubject').value; const teacher = document.getElementById('scheduleTeacher').value; const content = document.getElementById('scheduleContent').value;
+            const dummyId = (Date.now()).toString(); cacheSchedules.push({ id: dummyId, student: currentActiveStudent, date, subject, teacher, content });
+            displayRoomScheduleTimeline(currentActiveStudent); document.getElementById('scheduleContent').value = ''; alert("振替・補習予定を登録しました！");
+            fetch(GAS_URL, { method: "POST", body: JSON.stringify({ resource: "schedules", date, student: currentActiveStudent, subject, teacher, content }) }).then(() => { fetch(`${GAS_URL}?resource=schedules`).then(res => res.json()).then(latest => { cacheSchedules = latest; }); });
+        }
+
+        function deleteSchedule(id, studentName) {
+            if (!confirm("本当にこの振替・補習予定を削除しますか？")) return;
+            cacheSchedules = cacheSchedules.filter(item => item.id !== id); displayRoomScheduleTimeline(studentName);
+            fetch(GAS_URL, { method: "POST", body: JSON.stringify({ resource: "schedules", action: "delete", id: id }) }).then(() => { fetch(`${GAS_URL}?resource=schedules`).then(res => res.json()).then(latest => { cacheSchedules = latest; }); });
+        }
+
+        // --- 塾データ追加・削除処理群 ---
+        function addStudent(e) {
+            e.preventDefault(); const nameInput = document.getElementById('newStudentName'); const name = nameInput.value.trim(); if (globalStudents.some(st => st.name === name)) { alert("その生徒は既に登録されています。"); return; }
+            const grade = document.getElementById('newStudentGrade').value; const subjects = Array.from(document.querySelectorAll('input[name="newSubjects"]:checked')).map(cb => cb.value);
+            globalStudents.push({ id: Date.now().toString(), name, grade, subjects }); renderAccordionStudentMenu(); renderAdminStudentList();
+            nameInput.value = ''; document.querySelectorAll('input[name="newSubjects"]').forEach(cb => cb.checked = false);
+            fetch(GAS_URL, { method: "POST", body: JSON.stringify({ resource: "students", name, grade, subjects }) }).then(() => fetchStudents());
+        }
+        function deleteStudent(id, name) {
+            if (!confirm(`本当に「${name}」さんを削除しますか？`)) return;
+            globalStudents = globalStudents.filter(st => st.name !== name); renderAccordionStudentMenu(); renderAdminStudentList(); if (currentActiveStudent === name) backToListView();
+            fetch(GAS_URL, { method: "POST", body: JSON.stringify({ resource: "students", action: "delete", name: name }) }).then(() => fetchStudents());
+        }
+        function addTeacher(e) {
+            e.preventDefault(); const input = document.getElementById('newTeacherName'); const name = input.value.trim(); if (globalTeachers.some(t => t.name === name)) { alert("その講師名は既に登録されています。"); return; }
+            globalTeachers.push({ id: Date.now().toString(), name }); updateTeacherDropdowns(); renderAdminTeacherList(); input.value = '';
+            fetch(GAS_URL, { method: "POST", body: JSON.stringify({ resource: "teachers", name }) }).then(() => fetchTeachers());
+        }
+        function deleteTeacher(id, name) {
+            if (!confirm(`本当に「${name}」先生を削除しますか？`)) return;
+            globalTeachers = globalTeachers.filter(t => t.name !== name); updateTeacherDropdowns(); renderAdminTeacherList();
+            fetch(GAS_URL, { method: "POST", body: JSON.stringify({ resource: "teachers", action: "delete", name: name }) }).then(() => fetchTeachers());
+        }
+        function renderAdminStudentList() {
+            const list = document.getElementById('adminStudentList'); list.innerHTML = '';
+            globalStudents.forEach(st => {
+                const div = document.createElement('div'); div.className = "flex justify-between items-center bg-gray-50 p-2 rounded border border-gray-100";
+                div.innerHTML = `<div><strong>${escapeHtml(st.name)}</strong> (${escapeHtml(st.grade)})</div><button onclick="deleteStudent('${st.id}', '${escapeHtml(st.name)}')" class="text-red-500 font-bold px-1">削除</button>`; list.appendChild(div);
+            });
+        }
+        function renderAdminTeacherList() {
+            const list = document.getElementById('adminTeacherList'); list.innerHTML = ''; if (globalTeachers.length === 0) { list.innerHTML = '<div class="text-gray-400 text-center py-4">登録された講師はいません。</div>'; return; }
+            globalTeachers.forEach(t => {
+                const div = document.createElement('div'); div.className = "flex justify-between items-center bg-gray-50 p-2 rounded border border-gray-100";
+                div.innerHTML = `<div><strong>${escapeHtml(t.name)}</strong></div><button onclick="deleteTeacher('${t.id}', '${escapeHtml(t.name)}')" class="text-red-500 font-bold px-1">削除</button>`; list.appendChild(div);
+            });
+        }
+        function switchAdminTab(tab) {
+            const sBtn = document.getElementById('tabStudentBtn'); const tBtn = document.getElementById('tabTeacherBtn'); const sArea = document.getElementById('adminStudentArea'); const tArea = document.getElementById('adminTeacherArea');
+            if (tab === 'student') { sBtn.className = "flex-1 py-2 text-center text-indigo-600 border-b-2 border-indigo-600"; tBtn.className = "flex-1 py-2 text-center text-gray-500 border-b-2 border-transparent"; sArea.classList.remove('hidden'); tArea.classList.add('hidden'); }
+            else { tBtn.className = "flex-1 py-2 text-center text-indigo-600 border-b-2 border-indigo-600"; sBtn.className = "flex-1 py-2 text-center text-gray-500 border-b-2 border-transparent"; tArea.classList.remove('hidden'); sArea.classList.add('hidden'); }
+        }
+        function toggleAdminModal() { document.getElementById('adminModal').classList.toggle('hidden'); }
+        function escapeHtml(str) { if (!str) return ''; return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;'); }
+    </script>
+</body>
+</html>
