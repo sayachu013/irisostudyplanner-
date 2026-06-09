@@ -75,7 +75,7 @@
             </div>
 
             <div class="flex bg-gray-200 p-1 rounded-xl text-[11px] font-bold shadow-2xs gap-0.5">
-                <button id="tabReportModeBtn" onclick="switchRoomTab('report')" class="flex-1 py-2 text-center bg-white text-indigo-700 rounded-md shadow-2xs">📋 指導カルテ</button>
+                <button id="tabReportModeBtn" onclick="switchRoomTab('report')" class="flex-1 py-2 text-center bg-white text-indigo-700 rounded-md shadow-2xs">📋 指指導カルテ</button>
                 <button id="tabInterviewModeBtn" onclick="switchRoomTab('interview')" class="flex-1 py-2 text-center text-gray-600 rounded-md">💬 面談記録</button>
                 <button id="tabScheduleModeBtn" onclick="switchRoomTab('schedule')" class="flex-1 py-2 text-center text-gray-600 rounded-md">🔁 振替・補習</button>
             </div>
@@ -227,7 +227,7 @@
                         <label class="block font-bold text-gray-600 mb-0.5">学年・形態</label>
                         <select id="newStudentGrade" required class="w-full p-1.5 border rounded bg-white">
                             <option value="高校生">高校生</option><option value="中3集団">中3集団</option><option value="中3個別">中3個別</option>
-                            <option value="中2集団">中2集団</option><option value="中2個別">中2個別</option><option value="中1集団">中1集団</option>
+                            <option value="...中2集団">中2集団</option><option value="中2個別">中2個別</option><option value="中1集団">中1集団</option>
                             <option value="中1個別">中1個別</option><option value="小学生">小学生</option>
                         </select>
                     </div>
@@ -251,7 +251,7 @@
                     <div class="mb-2">
                         <label class="block font-bold text-gray-600 mb-0.5">講師氏名</label>
                         <div class="flex gap-2">
-                            <input type="text" id="newTeacherName" placeholder="例：渡邊 先生" required class="flex-1 p-1.5 border rounded bg-white">
+                            <input type="text" id="newTeacherName" placeholder="例：後藤 先生" required class="flex-1 p-1.5 border rounded bg-white">
                             <button type="submit" class="bg-green-600 hover:bg-green-700 text-white font-bold px-4 rounded transition">登録</button>
                         </div>
                     </div>
@@ -317,13 +317,25 @@
             }).catch(() => {});
         }
 
-        // ★【最重要】T15:00...などのISOタイムスタンプ等から、純粋な「年月日のみ」を切り出す強力なクレンジング関数
+        // 時差（9時間戻っている可能性）を考慮して、正しい日本時間の「年月日」を取り出す関数
         function cleanDateOnly(dateStr) {
             if (!dateStr) return '未定';
-            // 文字列化して最初の10文字（例：2026-06-08）だけを取り出す
-            let base = String(dateStr).substring(0, 10);
-            // 横ハイフン表記はスラッシュ表記へ統一して見やすく整形
-            return base.replace(/-/g, '/');
+            
+            // 日付オブジェクトに変換
+            const d = new Date(dateStr);
+            
+            // 変換に失敗した場合は、元の文字列の先頭10文字を返すフォールバック
+            if (isNaN(d.getTime())) {
+                let base = String(dateStr).substring(0, 10);
+                return base.replace(/-/g, '/');
+            }
+            
+            // UTCで「15:00」等になってズレるのを防ぐため、ローカル（日本時間）の年月日を取得
+            const year = d.getFullYear();
+            const month = String(d.getMonth() + 1).padStart(2, '0');
+            const day = String(d.getDate()).padStart(2, '0');
+            
+            return `${year}/${month}/${day}`;
         }
 
         function displayGlobalReminders() {
